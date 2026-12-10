@@ -37,6 +37,24 @@ let mode = 'games';          // 'games' → 'show' (geöffneter Eintrag)
 let pos = 0, target = 0;     // Drehung des aktiven Rings, 1 = eine Karte weiter
 let game = 0, frame = 0;
 
+// ---- Adresse: #slug = Übersicht (Projekt in der Mitte) · #slug/2 = Szene 2 des Projekts ----
+// Öffnen eines Eintrags legt einen Verlauf-Eintrag an, Drehen ersetzt ihn nur.
+// Esc und Browser-Zurück sind damit dasselbe.
+const hashOf = () => '#' + games[mode === 'show' ? game : front()].slug + (mode === 'show' ? '/' + (front() + 1) : '');
+function sync(push) {
+  if (location.hash === hashOf()) return;
+  push ? history.pushState({ app: 1 }, '', hashOf()) : history.replaceState(history.state, '', hashOf());
+}
+function fromHash(glide) {
+  const [slug, n] = location.hash.slice(1).split('/');
+  game = Math.max(0, games.findIndex(g => g.slug === slug));
+  cancelAnimationFrame(frame); frame = 0;
+  mode = n ? 'show' : 'games';
+  pos = target = n ? Math.min(3, Math.max(1, parseInt(n) || 1)) - 1 : game;
+  document.activeElement.blur();
+  main.classList.toggle('glide', glide); render();
+}
+
 // Jeder Ring hat 6 Karten (alle Inhalte doppelt). So kann eine Karte links hinaus-
 // und dieselbe gleichzeitig rechts hereinkommen; der Sprung passiert außerhalb des Bildes.
 function ring(items, onClick) {
@@ -88,7 +106,10 @@ function render() {
   else gameRing.forEach(hide);
   featureRings.forEach((els, i) => i === game && mode === 'show' ? placeRing(els, true) : els.forEach(hide));
   main.querySelectorAll('.card').forEach(el => {
-    el.tabIndex = el.classList.contains('off') ? -1 : 0;
+    const off = el.classList.contains('off'), mid = !off && el.style.zIndex === '100';
+    el.tabIndex = mid ? 0 : -1;               // Tab trifft nur die mittlere Karte, Nachbarn drehen per Pfeil
+    el.inert = off;
+    el.setAttribute('aria-hidden', !mid);     // Doppelte Karten nicht vorlesen
     const v = el.querySelector('video');
     if (v) mode === 'show' && el.style.zIndex === '100' && !el.classList.contains('off') ? v.play().catch(() => {}) : v.pause();
   });
@@ -97,6 +118,10 @@ function render() {
   $('#prev').textContent = mode === 'show' ? '↑' : '←';
   $('#next').textContent = mode === 'show' ? '↓' : '→';
   $('#go').href = g.url;
+  $('#go').setAttribute('aria-label', `${g.name} starten (neuer Tab)`);
+  $('#prev').setAttribute('aria-label', mode === 'show' ? 'Vorherige Szene' : 'Vorheriges Projekt');
+  $('#next').setAttribute('aria-label', mode === 'show' ? 'Nächste Szene' : 'Nächstes Projekt');
+  document.title = mode === 'show' ? `${g.features[front()].name} · ${g.name} · VR-Projekte` : `${g.name} · VR-Projekte`;
 }
 
 // Drehen läuft Bild für Bild (ohne CSS-Übergang), Moduswechsel gleiten
@@ -105,6 +130,7 @@ function tick() {
   if (Math.abs(target - pos) < .002) pos = target;
   render();
   frame = pos === target ? 0 : requestAnimationFrame(tick);
+  if (!frame) sync();
 }
 function spin(to) { target = to; main.classList.remove('glide'); frame ||= requestAnimationFrame(tick); }
 function switchTo(m, at) {
@@ -113,8 +139,12 @@ function switchTo(m, at) {
   document.activeElement.blur();
   main.classList.add('glide'); render();
 }
-function openShow() { game = front(); switchTo('show', 0); }
-const back = () => mode === 'show' && switchTo('games', game);
+function openShow() { game = front(); switchTo('show', 0); sync(true); }
+// Zurück: mit eigenem Verlauf-Eintrag einen Schritt zurück, bei Direktaufruf (#slug/2) nur umschalten
+function back() {
+  if (mode !== 'show') return;
+  if (history.state?.app) history.back(); else { switchTo('games', game); sync(); }
+}
 const move = dir => spin(Math.round(target) + dir);   // → / ↓ : die vordere Karte kommt in die Mitte
 
 $('#prev').onclick = () => move(-1);
@@ -160,4 +190,6 @@ addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);
 addEventListener('click', e => { if (swiped) { e.stopPropagation(); swiped = false; } }, true);
 addEventListener('resize', render);
-render();
+addEventListener('popstate', () => fromHash(true));
+fromHash(false);
+sync();

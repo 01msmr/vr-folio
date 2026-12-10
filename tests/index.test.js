@@ -24,7 +24,7 @@ const views = [['Desktop 1440×900', { width: 1440, height: 900 }], ['Hochformat
     const cap = () => p.textContent('#cap');
     const url = () => p.getAttribute('#go', 'href');
     const front = () => p.evaluate(() => document.querySelector('.card:not(.off)[style*="z-index: 100"] b')?.textContent);
-    const settle = () => p.waitForTimeout(900);
+    const settle = async () => { await p.waitForTimeout(150); await p.waitForFunction(() => frame === 0 && pos === target, null, { timeout: 15000 }); await p.waitForTimeout(100); };
     const t = s => `${label}: ${s}`;
 
     await settle();
@@ -63,6 +63,43 @@ const views = [['Desktop 1440×900', { width: 1440, height: 900 }], ['Hochformat
     await p.mouse.move(viewport.width * .7, viewport.height * .5);
     await p.mouse.down(); await p.mouse.move(viewport.width * .3, viewport.height * .5, { steps: 8 }); await p.mouse.up(); await settle();
     ok(await cap() === 'Kan Artizzzt', t('games: Wischen dreht'));
+
+
+    // ---- Phase 3.1: Adresse und Verlauf ----
+    const hash = () => p.evaluate(() => location.hash);
+    await p.goto(URL); await settle();
+    ok(await hash() === '#alchemist', t('url: Start setzt #alchemist'));
+    await p.keyboard.press('ArrowRight'); await settle();
+    ok(await hash() === '#artizzzt', t('url: Drehen ersetzt den Hash'));
+    const len = await p.evaluate(() => history.length);
+    await p.keyboard.press('Enter'); await settle();
+    ok(await hash() === '#artizzzt/1', t('url: Öffnen setzt #artizzzt/1'));
+    ok(await p.evaluate(() => history.length) === len + 1, t('url: Öffnen legt einen Verlauf-Eintrag an'));
+    await p.keyboard.press('ArrowDown'); await settle();
+    ok(await hash() === '#artizzzt/2' && await p.evaluate(() => history.length) === len + 1, t('url: Szenenwechsel ersetzt nur'));
+    await p.goBack(); await settle();
+    ok(await hash() === '#artizzzt' && !(await cap()).includes('/'), t('url: Browser-Zurück verlässt show wie Esc'));
+    await p.goForward(); await settle();
+    ok(await hash() === '#artizzzt/2' && (await cap()).endsWith('2 / 3'), t('url: Vorwärts stellt Szene 2 wieder her'));
+    await p.keyboard.press('Escape'); await settle();
+    ok(await hash() === '#artizzzt' && await cap() === 'Kan Artizzzt', t('url: Esc = Browser-Zurück'));
+    ok((await p.title()).startsWith('Kan Artizzzt'), t('url: Titel folgt dem Projekt'));
+
+    await p.goto(URL + '#puzzles/3'); await settle();
+    ok((await cap()) === 'Afterwork Puzzles · 3 / 3' && await front() === 'Noch ein Motiv', t('url: Direktlink #puzzles/3 öffnet Szene 3'));
+    const before = p.url();
+    await p.keyboard.press('Escape'); await settle();
+    ok(p.url().startsWith(URL) && await hash() === '#puzzles' && await cap() === 'Afterwork Puzzles', t('url: Esc nach Direktlink bleibt auf der Seite'));
+    await p.goto(URL + '#quatsch'); await settle();
+    ok(await cap() === 'Alchemist VR', t('url: unbekannter Hash fällt auf Anfang zurück'));
+
+    // ---- Phase 3.3: Tastatur ----
+    await p.keyboard.press('Tab');
+    ok(await p.evaluate(() => document.activeElement.classList.contains('card') && document.activeElement.style.zIndex === '100'), t('a11y: erster Tab trifft die mittlere Karte'));
+    ok(await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), t('a11y: Fokus sichtbar'));
+    ok(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(c => c.getAttribute('aria-hidden') === 'false').length === 1), t('a11y: nur die mittlere Karte ist für Screenreader da'));
+    ok(await p.getAttribute('#next', 'aria-label') === 'Nächstes Projekt', t('a11y: Knopf-Label je Ebene'));
+    ok((await p.getAttribute('meta[name=description]', 'content')).length > 20 && await p.locator('link[rel=icon]').count() === 1, t('meta: Beschreibung und Favicon'));
 
     ok(errs.length === 0, t('keine Konsolenfehler ' + errs.join('|')));
     await p.close();
