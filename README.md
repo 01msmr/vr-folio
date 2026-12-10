@@ -30,5 +30,6 @@ NODE_PATH=$(npm root -g) node tests/index.test.js
 ## Offen (siehe docs/PLAN.md)
 
 - Phase 2: Die Bilder in `site/media/` sind Platzhalter (Desktop-Screenshots). Das Gekritzel bei Kan Artizzzt muss durch echte Quest-Aufnahmen ersetzt werden.
-- Phase 3: Direktlinks/History, Touch auf iPhone, Barrierefreiheit, Meta-Tags/Favicon.
-- Hosting offen (Netcup, Hetzner oder GitHub Pages).
+- Phase 3 ist fertig. Entscheidung Touch: kein Zurück-Knopf, Browser-Zurück und Tipp auf den Hintergrund genügen.
+- Hosting: Netcup, der Pull von GitHub ist bei Uli schon eingerichtet. Der Webroot muss auf `site/` zeigen, sonst liefert vr.msmr.co weiter die Default-Seite.
+- Phase 4 und 5 folgen nach den echten Medien.
